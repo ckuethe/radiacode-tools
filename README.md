@@ -206,11 +206,14 @@ included as a Background measurement, with the final spectrum as a Foreground.
 Two options are given to reset the in-memory spectrum and the total accumulated dose.
 I'm calling them dangerous since they will delete data from device memory.
 
-### sanitize_track.py / rcsanitize
+### track_sanitize.py / rcsanitize
 ```
-usage: rcsanitize [-h] [-p PREFIX] [-s STR] [-t TIME] [-x LON] [-y LAT] [-c STR] [-C] [-I] [-N] [-O] [-d] FILE [FILE ...]
+usage: track_sanitize.py [-h] [-p PREFIX] [-s STR] [-t TIME] [-x LON] [-y LAT]
+                         [-c STR] [-C] [-N] [-P] [-R] [-S] [-T] [-f] [-o]
+                         FILE [FILE ...]
 
-Sanitize a Radiacode track by rebasing it (to the notional setting of Hunt for Red October)
+Sanitize a Radiacode track by rebasing it (to the notional setting of Hunt for
+Red October)
 
 positional arguments:
   FILE
@@ -224,10 +227,13 @@ options:
   -y LAT, --base-latitude LAT        [43.583332]
   -c STR, --comment STR              [And I ... was never here.]
   -C, --allow-unsanitized-comment    Preserve original comment [False]
-  -I, --force-input                  Allow processing of files that begin with the chosen prefix [False]
   -N, --allow-unsanitized-name       Preserve original track name [False]
-  -O, --force-overwrite              Overwrite existing files [False]
-  -d, --dry-run                      Do not emit any output files [False]
+  -P, --allow-unsanitized-position   Preserve original position measurements [False]
+  -R, --reverse-route                Reverse the order of the points [False]
+  -S, --allow-unsanitized-serial     Preserve original serial number [False]
+  -T, --allow-unsanitized-time       Preserve original timestamps [False]
+  -f, --force-overwrite              Overwrite existing files [False]
+  -o, --stdout                       print sanitized track to stdout rather than a file [False]
 ```
 
 Sanitize tracks by teleporting and time traveling them. This can be useful if
@@ -266,3 +272,323 @@ to distinct logfiles but optionally to `stdout`.
 
 To assist in runtime monitoring, a pollable metrics server runs on port 6853 (on a
 phone keypad it spells `NUKE`) which emits some performance figures as a JSON object.
+
+### rcmerge.py / rcmerge
+```
+usage: rcmerge.py [-h] [-o FILENAME] [-p STR] FILE [FILE ...]
+
+Merge several rcmultispg ndjson logs into a single continuous recording
+
+positional arguments:
+  FILE                  rcmultispg ndjson log files to merge
+
+options:
+  -h, --help            show this help message and exit
+  -o, --output FILENAME
+                        merged output filename [merged_<serial>.ndjson]
+  -p, --prefix STR      prefix for generated filename [merged_]
+```
+
+Stitch several `rcmultispg` log files from the same device back into one
+continuous recording, for example after a USB cable was bumped or the host
+rebooted mid-survey. All inputs must come from a single device, and the serial
+number in each filename must match the one embedded in the data. Because the
+device's spectrum accumulator keeps counting while disconnected, a synthetic
+"bridge" spectrum is computed for each inter-file gap, and records are
+reordered by monotime, using GNSS time to anchor sessions across host
+reboots. The output is shaped exactly like a single `rcmultispg` session.
+
+### rcspg_from_json.py / rcspg_from_json
+```
+usage: rcspg_from_json.py [-h] [-i FILENAME] [-o FILENAME] [-p STR] [-s STR]
+                          [-n STR] [-k STR]
+
+Convert json log format into radiacode formats
+
+options:
+  -h, --help            show this help message and exit
+  -i, --input FILENAME  Input filename [/dev/stdin]
+  -o, --output FILENAME
+                        Output filename: [/dev/stdout]
+  -p, --prefix STR      [spectrogram_]
+  -s, --serial-number STR
+                        Select a given device from a multi-device trace
+                        [autodetected]
+  -n, --name STR        Display name of spectrogram [Spectrogram <date>]
+  -k, --comment STR     Display comment
+```
+
+Convert the `ndjson` log produced by `rcmultispg` into a `.rcspg` spectrogram
+file which the RadiaCode mobile app can import. Non-spectrum records (GNSS,
+battery, etc.) are skipped, and a specific device can be selected from a
+multi-device trace with `-s`.
+
+### rctrk_from_json.py / rctrk_from_json
+```
+usage: rctrk_from_json.py [-h] [-i FILENAME] [-o FILENAME] [-s STR] [-n STR]
+                          [-k STR]
+
+Convert json log format into radiacode formats
+
+options:
+  -h, --help            show this help message and exit
+  -i, --input FILENAME  Input filename [/dev/stdin]
+  -o, --output FILENAME  Output filename: [/dev/stdout]
+  -s, --serial-number STR
+                        Select a given device from a multi-device trace
+                        [autodetected]
+  -n, --name STR        Display name of Track [Track <date>]
+  -k, --comment STR     Display comment
+```
+
+Convert the `ndjson` log produced by `rcmultispg` into a `.rctrk` track file
+which the RadiaCode mobile app can import. Points are formed by joining GNSS
+fixes with the dose rate and count rate observed during the same second;
+records lacking any of the required fields are dropped.
+
+### rcspectroplot.py / rcspectrogram
+```
+usage: rcspectroplot.py [-h] [-l] [-o FILE] [-s STR] [--sample N~N |
+                        --duration H:M:S~H:M:S |
+                        --time Y-M-DTh:m:s~Y-M-DTh:m:s] [--plot-nonblocking]
+                        [--palette {jet,plasma,magma,rainbow,thermal,turbo,viridis}]
+                        FILE
+
+positional arguments:
+  FILE
+
+options:
+  -h, --help            show this help message and exit
+  -l, --linear          plot the intensity on a linear scale rather than a
+                        logarithm
+  -o, --output-file FILE
+                        [<input_file>.png]
+  -s, --serial-number STR
+  --sample N~N          select spectrogram samples by sample number
+  --duration H:M:S~H:M:S
+                        select spectrogram sample by time since recording
+                        start
+  --time Y-M-DTh:m:s~Y-M-DTh:m:s
+                        select spectrogram sample by absolute timestamp
+  --plot-nonblocking
+  --palette {jet,plasma,magma,rainbow,thermal,turbo,viridis}
+                        see https://plotly.com/python/builtin-colorscales/
+                        [turbo]
+```
+
+Render a spectrogram as a 2D colormap image (channel vs. time) with
+matplotlib. Accepts either a RadiaCode `.rcspg` file or the `ndjson` log from
+`rcmultispg`, and can select a subset of the samples by sample number,
+elapsed duration, or absolute time. Requires the `graphical` extra.
+
+### track_plot.py / rctrkplot
+```
+usage: track_plot.py [-h] [-o FILE] [-a ACCURACY] [-d DOWNSAMPLE]
+                     [-r MIN_COUNT_RATE] [-R MAX_COUNT_RATE] [-g GEOMETRY]
+                     [-s STR] [--interactive] [--opacity OPACITY]
+                     [--palette {...}] [--renderer {plotly,hvplot}]
+                     FILE
+
+positional arguments:
+  FILE
+
+options:
+  -h, --help            show this help message and exit
+  -o, --output-file FILE
+                        [<input_file>.png]
+  -a, --accuracy ACCURACY
+                        Maximum point error in meters [15.0]
+  -d, --downsample DOWNSAMPLE
+                        0 or 1 means no downsampling, [16]
+  -r, --min-count-rate MIN_COUNT_RATE
+  -R, --max-count-rate MAX_COUNT_RATE
+  -g, --geometry GEOMETRY
+                        Image size [1600x1024]
+  -s, --serial-number STR
+  --interactive         Open an interactive plot in a browser
+  --opacity OPACITY     Marker opacity [0.25]
+  --palette {...}       see https://plotly.com/python/builtin-colorscales/ [turbo]
+  --renderer {plotly,hvplot}
+```
+
+Plot a `.rctrk` track on an OpenStreetMap basemap with plotly, coloring points
+by dose rate. Points can be downsampled by averaging, filtered by GPS
+accuracy and count-rate range, and the map zoom is estimated from the track's
+bounding box. Requires the `graphical` extra.
+
+### track_edit.py / rctrkedit
+```
+usage: track_edit.py [-h] [-t TIMERANGE] [-T TIMERANGE] [-g GEOBOX]
+                     [-G GEOBOX] [-r RADIUS] [-R RADIUS] [-n STR]
+                     [-o FILENAME]
+                     FILE
+
+Edit a Radiacode track by clipping to (or out) time ranges and geometries.
+
+positional arguments:
+  FILE
+
+options:
+  -h, --help            show this help message and exit
+  -t, --include-time-range TIMERANGE
+                        include points within the time range
+                        YYYY-mm-ddTHH:MM:SS~YYYY-mm-ddTHH:MM:SS (local timezone)
+  -T, --exclude-time-range TIMERANGE
+                        exclude points within the time range
+  -g, --include-geo GEOBOX
+                        include points within a bounding box
+                        lat1,lon1~lat2,lon2 (decimal degrees)
+  -G, --exclude-geo GEOBOX
+                        exclude points within a bounding box
+  -r, --include-radius RADIUS
+                        include points within some radius of a point
+                        lat,lon,radius (decimal degrees, meters)
+  -R, --exclude-radius RADIUS
+                        exclude points within some radius of a point
+  -n, --track-name STR  set the name of the output track,
+                        default "<originalname> (edit)"
+  -o, --output FILENAME Save output to different name, default <inputfile>~
+```
+
+Clip a track to (or out of) time ranges, rectangular areas, and circular
+regions. Include filters narrow the selection from a default-deny, exclude
+filters remove points from a default-allow, so either style can be used alone
+or both combined; each filter type may be repeated. Useful for trimming excess
+recording or cutting out a restricted area.
+
+### deadtime.py / rcdeadtime
+```
+usage: deadtime.py [-h] -a RCXML_OR_NUM -b RCXML_OR_NUM -c RCXML_OR_NUM
+                   [-g RCXML_OR_NUM] [-i TIME]
+
+options:
+  -h, --help            show this help message and exit
+  -a, --first RCXML_OR_NUM
+                        path to spectrum file; counts-per-interval; counts-
+                        per-second
+  -b, --second RCXML_OR_NUM
+  -c, --combined RCXML_OR_NUM
+  -g, --background RCXML_OR_NUM
+  -i, --interval TIME   [1.0s]
+```
+
+Compute the detector dead time using the two-source method (Knoll,
+*Radiation Detection and Measurement*, eq. 4.32/4.33). Give the count rates of
+two sources measured individually (`-a`, `-b`) and together (`-c`), optionally
+with a background rate (`-g`). Each argument may be a RadiaCode spectrum XML
+file or a bare number, with `-i` setting the integration interval for raw
+counts. Knoll recommends sources strong enough that `tau * rate_combined` is
+at least 20%.
+
+### recursive_deadtime.py / recursivedeadtime
+```
+usage: recursive_deadtime.py [-h] [-b BGFILE] datadir
+
+Walk a file hierarchy looking for datasets which might be used to compute
+deadtime
+
+positional arguments:
+  datadir
+
+options:
+  -h, --help           show this help message and exit
+  -b, --bgfile BGFILE
+```
+
+Walk a directory tree looking for two-source deadtime datasets and run the
+`deadtime.py` computation on each one. A target directory must contain
+exactly three files named `(<source>)_a.xml`, `(<source>)_b.xml`, and
+`<a>+<b>.xml`, eg. `cs137_a.xml`, `eu152_b.xml`, `cs137_a+eu152_b.xml`.
+
+### spectrogram_energy.py / spectrogram-energy
+```
+usage: spectrogram_energy.py [-h] [-r] [-v] [files ...]
+
+positional arguments:
+  files            Files to parse
+
+options:
+  -h, --help       show this help message and exit
+  -r, --recursive
+  -v, --verbose
+```
+
+Estimate the dose implied by the energy in one or more `.rcspg` spectrograms.
+For each file it prints the total dose, the average dose rate, and the peak
+dose rate observed, integrating each spectrum sample using the spectrogram's
+energy calibration.
+
+### rcrtlog.py / rcrtlog
+```
+usage: rcrtlog.py [-h] [-d STR | -b STR] [-j] [-s] [-q] [-r] [-x]
+
+Download and stream the contents of the device Data Buffer
+
+options:
+  -h, --help            show this help message and exit
+  -d, --device STR      Connect to device identified by USB serial-number
+  -b, --btaddr STR      Connect to device identified by BlueTooth MAC
+  -j, --jsonlog         Store downloaded data in a json file [False]
+  -s, --stdout          Also print results to stdout when logging to a json
+                        file [False]
+  -q, --exit-after-sync
+                        Exit after downloading all historical data [False]
+  -r, --no-rtdata       Don't display RealTimeData [False]
+  -x, --raise-exceptions
+                        Don't suppress low level decoder errors, for
+                        developers [False]
+```
+
+Download the historical records stored in the device's data buffer and then
+keep streaming new realtime data, optionally logging everything to an
+`ndjson` file.
+
+CAUTION: downloading will clear the data buffer, meaning that the data will no
+longer be available to any other client such as the official RadiaCode apps.
+
+### rcreset.py / rcreset
+```
+usage: rcreset.py [-h] [-d SERIAL] [-a] [--keep-spectrum] [--keep-dose]
+                  [--keep-databuf] [--dry-run] [--no-beep] [--no-poweroff]
+
+Reset dose, spectrum, and data buffer on RadiaCode PSRDs
+
+options:
+  -h, --help        show this help message and exit
+  -d, --dev SERIAL  Serial number of target device. May be repeated for
+                    multiple devices.
+  -a, --all         operate on all connected devices
+  --keep-spectrum   do not reset the accumulated spectrum
+  --keep-dose       do not reset the accumulated dose
+  --keep-databuf    do not read (and thus discard) the data buffer
+  --dry-run         print what would happen without touching any device
+  --no-beep         do not beep when the detector connects
+  --no-poweroff     leave the detector powered on when the operation is
+                    complete
+```
+
+Reset the accumulated spectrum, accumulated dose, and/or drain the data
+buffer on one or more devices, which are reset in parallel. The detector is
+powered on before the operation and off again afterwards unless `--no-poweroff`
+is given; use the `--keep-*` flags to spare particular stores, and `--dry-run`
+to see what would happen without touching any device.
+
+### gpsled.py / gpsled
+```
+usage: gpsled.py [-h] [-g URL] [-v] PATH
+
+positional arguments:
+  PATH            /sys/class/leds/<led>/trigger
+
+options:
+  -h, --help      show this help message and exit
+  -g, --gpsd URL  Connect to specified device, eg.
+                  gpsd://localhost:2947/dev/ttyACM0
+  -v, --verbose
+```
+
+Drive a GPIO LED (via the Linux LED sysfs pattern trigger) in response to the
+GPS fix state reported by [gpsd](https://gpsd.io): solid blink for a 3D fix,
+slow blink for 2D, and a short blip when there is no fix. Handy as a status
+light on a headless logger; the script includes an example `systemd` unit for
+running it as a service.
